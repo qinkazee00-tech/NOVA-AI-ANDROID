@@ -58,7 +58,8 @@ private fun startNovaForeground() {
 }
 
     override fun onCreate() {
-        super.onCreate()
+    super.onCreate()
+    startNovaForeground()
 
         windowManager =
             getSystemService(WINDOW_SERVICE) as WindowManager
