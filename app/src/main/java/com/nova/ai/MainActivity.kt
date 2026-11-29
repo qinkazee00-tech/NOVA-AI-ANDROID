@@ -92,6 +92,16 @@ val overlayButton = Button(this).apply {
             )
         )
 
-        setContentView(layout)
+                setContentView(layout)
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        if (Settings.canDrawOverlays(this)) {
+            status.text = "Overlay permission granted"
+        } else {
+            status.text = "Overlay permission required"
+        }
     }
 }
