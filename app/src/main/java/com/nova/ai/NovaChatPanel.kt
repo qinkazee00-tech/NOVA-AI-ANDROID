@@ -166,7 +166,32 @@ class NovaChatPanel(
         addView(inputRow)
 
         NovaScanBridge.onResult = { result ->
-            addMessage("NOVA SCAN", result, false)
+    addMessage("NOVA SCAN", result, false)
+
+    if (!result.startsWith("NOVA:") &&
+        result.contains("Teks yang terbaca")) {
+
+        val scannedText = result.substringAfter("\n\n").trim()
+
+        if (scannedText.isNotBlank()) {
+            addMessage("NOVA", "Sedang menganalisis layar...", false)
+
+            NovaApi.sendMessage(
+                "Jelaskan isi layar berikut dengan jelas dan bertahap untuk belajar:\n\n$scannedText"
+            ) { success, reply ->
+
+                if (messages.childCount > 0) {
+                    messages.removeViewAt(messages.childCount - 1)
+                }
+
+                addMessage(
+                    "NOVA",
+                    if (success) reply else "Gagal menganalisis: $reply",
+                    false
+                )
+            }
+        }
+    }
         }
 
         addMessage(
