@@ -2,6 +2,7 @@
 package com.nova.ai
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -54,21 +55,11 @@ class NovaChatPanel(
             text = "✕"
             setTextColor(Color.WHITE)
             background = rounded(Color.rgb(55, 35, 75), 12)
-            setOnClickListener {
-                onClose()
-            }
+            setOnClickListener { onClose() }
         }
 
-        header.addView(
-            title,
-            LayoutParams(0, dp(48), 1f)
-        )
-
-        header.addView(
-            closeButton,
-            LayoutParams(dp(48), dp(44))
-        )
-
+        header.addView(title, LayoutParams(0, dp(48), 1f))
+        header.addView(closeButton, LayoutParams(dp(48), dp(44)))
         addView(header)
 
         val subtitle = TextView(context).apply {
@@ -112,20 +103,45 @@ class NovaChatPanel(
             setTextColor(Color.WHITE)
             textSize = 14f
             maxLines = 3
-            background = rounded(
-                Color.rgb(38, 30, 53),
-                14
-            )
+            background = rounded(Color.rgb(38, 30, 53), 14)
             setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+
+        val scanButton = Button(context).apply {
+            text = "Scan"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(91, 54, 145), 14)
+
+            setOnClickListener {
+                try {
+                    val intent = Intent(
+                        context,
+                        MainActivity::class.java
+                    ).apply {
+                        action = MainActivity.ACTION_SCAN
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+
+                    context.startActivity(intent)
+
+                } catch (e: Exception) {
+                    addMessage(
+                        "NOVA",
+                        "Unable to open screen scanner: ${e.message}",
+                        false
+                    )
+                }
+            }
         }
 
         sendButton = Button(context).apply {
             text = "Send"
+            textSize = 12f
             setTextColor(Color.WHITE)
             background = rounded(purple, 14)
-            setOnClickListener {
-                sendMessage()
-            }
+            setOnClickListener { sendMessage() }
         }
 
         inputRow.addView(
@@ -134,13 +150,24 @@ class NovaChatPanel(
         )
 
         inputRow.addView(
+            scanButton,
+            LayoutParams(dp(62), dp(52)).apply {
+                marginStart = dp(6)
+            }
+        )
+
+        inputRow.addView(
             sendButton,
-            LayoutParams(dp(76), dp(52)).apply {
-                marginStart = dp(8)
+            LayoutParams(dp(68), dp(52)).apply {
+                marginStart = dp(6)
             }
         )
 
         addView(inputRow)
+
+        NovaScanBridge.onResult = { result ->
+            addMessage("NOVA SCAN", result, false)
+        }
 
         addMessage(
             "NOVA",
@@ -167,22 +194,17 @@ class NovaChatPanel(
                 },
                 14
             )
+            maxWidth = dp(270)
         }
 
-        bubble.maxWidth = dp(270)
-
-val params = LayoutParams(
-    LayoutParams.WRAP_CONTENT,
-    LayoutParams.WRAP_CONTENT
-).apply {
-    topMargin = dp(6)
-    bottomMargin = dp(6)
-    gravity = if (isUser) {
-        Gravity.END
-    } else {
-        Gravity.START
-    }
-}
+        val params = LayoutParams(
+            LayoutParams.WRAP_CONTENT,
+            LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(6)
+            gravity = if (isUser) Gravity.END else Gravity.START
+        }
 
         messages.addView(bubble, params)
 
@@ -202,11 +224,7 @@ val params = LayoutParams(
         sendButton.isEnabled = false
         sendButton.text = "..."
 
-        addMessage(
-            "NOVA",
-            "Sedang berpikir...",
-            false
-        )
+        addMessage("NOVA", "Sedang berpikir...", false)
 
         NovaApi.sendMessage(message) { success, reply ->
 
@@ -216,7 +234,8 @@ val params = LayoutParams(
 
             addMessage(
                 "NOVA",
-                if (success) reply else "Maaf, terjadi masalah: $reply",
+                if (success) reply
+                else "Maaf, terjadi masalah: $reply",
                 false
             )
 
