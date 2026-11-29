@@ -18,7 +18,6 @@ import android.os.Build
 class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private lateinit var robotView: View
     private var robot: RobotView? = null
     private var animator: ValueAnimator? = null
 
@@ -30,45 +29,46 @@ class OverlayService : Service() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-private fun startNovaForeground() {
-    val channelId = "nova_overlay_channel"
+    private fun startNovaForeground() {
+        val channelId = "nova_overlay_channel"
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = NotificationChannel(
-            channelId,
-            "NOVA Assistant",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "NOVA floating assistant status"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "NOVA Assistant",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "NOVA floating assistant status"
+            }
+
+            val manager =
+                getSystemService(NotificationManager::class.java)
+
+            manager.createNotificationChannel(channel)
         }
 
-        val manager =
-            getSystemService(NotificationManager::class.java)
+        val notification = Notification.Builder(this, channelId)
+            .setContentTitle("NOVA AI is active")
+            .setContentText("Floating robot is running.")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setOngoing(true)
+            .build()
 
-        manager.createNotificationChannel(channel)
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                1001,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(1001, notification)
+        }
     }
-
-    val notification = Notification.Builder(this, channelId)
-        .setContentTitle("NOVA AI is active")
-        .setContentText("Floating robot is running.")
-        .setSmallIcon(android.R.drawable.ic_dialog_info)
-        .setOngoing(true)
-        .build()
-
-    if (Build.VERSION.SDK_INT >= 29) {
-    startForeground(
-        1001,
-        notification,
-        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-    )
-} else {
-    startForeground(1001, notification)
-    }
-}
 
     override fun onCreate() {
-    super.onCreate()
-    startNovaForeground()
+        super.onCreate()
+
+        startNovaForeground()
 
         windowManager =
             getSystemService(WINDOW_SERVICE) as WindowManager
@@ -186,7 +186,6 @@ private fun startNovaForeground() {
             )
             canvas.scale(scale, scale)
 
-            // Floating ring
             paint.color = purple
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 3f
@@ -198,7 +197,6 @@ private fun startNovaForeground() {
 
             paint.style = Paint.Style.FILL
 
-            // Antenna
             paint.color = white
             canvas.drawRoundRect(
                 RectF(47f, 3f, 53f, 22f),
@@ -208,14 +206,12 @@ private fun startNovaForeground() {
             paint.color = purple
             canvas.drawCircle(50f, 5f, 5f, paint)
 
-            // Head
             paint.color = white
             canvas.drawRoundRect(
                 RectF(13f, 17f, 87f, 72f),
                 22f, 22f, paint
             )
 
-            // Side headphones
             paint.color = purple
             canvas.drawRoundRect(
                 RectF(5f, 31f, 22f, 58f),
@@ -227,14 +223,12 @@ private fun startNovaForeground() {
                 8f, 8f, paint
             )
 
-            // Face screen
             paint.color = dark
             canvas.drawRoundRect(
                 RectF(21f, 25f, 79f, 64f),
                 15f, 15f, paint
             )
 
-            // Glowing eyes
             paint.color = purple
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 4f
@@ -253,7 +247,6 @@ private fun startNovaForeground() {
             paint.style = Paint.Style.FILL
             paint.strokeCap = Paint.Cap.BUTT
 
-            // Smile
             paint.color = purple
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f
@@ -265,15 +258,14 @@ private fun startNovaForeground() {
 
             paint.style = Paint.Style.FILL
 
-            // Small body
             paint.color = white
             canvas.drawRoundRect(
                 RectF(35f, 68f, 65f, 88f),
                 10f, 10f, paint
             )
 
-            // Chest symbol
             paint.color = purple
+
             val diamond = Path().apply {
                 moveTo(50f, 72f)
                 lineTo(57f, 79f)
@@ -287,15 +279,4 @@ private fun startNovaForeground() {
             canvas.restore()
         }
     }
-        override fun onDestroy() {
-    super.onDestroy()
-
-    try {
-        if (::windowManager.isInitialized && ::robotView.isInitialized) {
-            windowManager.removeView(robotView)
-        }
-    } catch (e: Exception) {
-        e.printStackTrace()
-    }
-        }
 }
