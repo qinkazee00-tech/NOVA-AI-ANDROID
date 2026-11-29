@@ -29,6 +29,34 @@ class OverlayService : Service() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
+private fun startNovaForeground() {
+    val channelId = "nova_overlay_channel"
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+            channelId,
+            "NOVA Assistant",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "NOVA floating assistant status"
+        }
+
+        val manager =
+            getSystemService(NotificationManager::class.java)
+
+        manager.createNotificationChannel(channel)
+    }
+
+    val notification = Notification.Builder(this, channelId)
+        .setContentTitle("NOVA AI is active")
+        .setContentText("Floating robot is running.")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setOngoing(true)
+        .build()
+
+    startForeground(1001, notification)
+}
+
     override fun onCreate() {
         super.onCreate()
 
