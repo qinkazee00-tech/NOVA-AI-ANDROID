@@ -49,20 +49,36 @@ class MainActivity : Activity() {
             setPadding(0, 32, 0, 24)
         }
 
-        val overlayButton = Button(this).apply {
-            text = "Enable Floating Robot"
-            setOnClickListener {
-                if (Settings.canDrawOverlays(this@MainActivity)) {
-                    status.text = "Overlay permission is enabled."
-                } else {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                    startActivity(intent)
-                }
+        
+val overlayButton = Button(this).apply {
+    text = "Enable Floating Robot"
+
+    setOnClickListener {
+        if (Settings.canDrawOverlays(this@MainActivity)) {
+            try {
+                val serviceIntent = Intent(
+                    this@MainActivity,
+                    OverlayService::class.java
+                )
+
+                startService(serviceIntent)
+
+                status.text = "NOVA Robot is active!"
+                text = "NOVA Robot Active"
+
+            } catch (e: Exception) {
+                status.text = "Unable to start NOVA: ${e.message}"
             }
+        } else {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+
+            startActivity(intent)
         }
+    }
+}
 
         layout.addView(title)
         layout.addView(subtitle)
