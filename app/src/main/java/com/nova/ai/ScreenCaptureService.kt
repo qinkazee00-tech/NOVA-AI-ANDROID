@@ -59,7 +59,6 @@ class ScreenCaptureService : Service() {
         }
 
         startCapture(resultCode, data)
-
         return START_NOT_STICKY
     }
 
@@ -84,8 +83,6 @@ class ScreenCaptureService : Service() {
                     "MediaProjection tidak tersedia."
                 )
 
-            // Android 14+ requires callback registration
-            // before creating the VirtualDisplay.
             activeProjection.registerCallback(
                 object : MediaProjection.Callback() {
                     override fun onStop() {
@@ -190,8 +187,8 @@ class ScreenCaptureService : Service() {
             image.close()
         }
 
-        if (bitmap != null) {
-            recognizeText(bitmap)
+        bitmap?.let {
+            recognizeText(it)
         }
     }
 
@@ -200,21 +197,20 @@ class ScreenCaptureService : Service() {
             TextRecognizerOptions.DEFAULT_OPTIONS
         )
 
-        val image = InputImage.fromBitmap(bitmap, 0)
+        val inputImage = InputImage.fromBitmap(bitmap, 0)
 
-        recognizer.process(image)
+        recognizer.process(inputImage)
             .addOnSuccessListener { result ->
 
                 val text = result.text.trim()
 
                 if (text.isBlank()) {
                     NovaScanBridge.deliver(
-                        "NOVA tidak menemukan teks pada layar."
+                        "NOVA tidak menemukan teks soal pada layar. " +
+                        "Coba posisikan soal agar terlihat jelas."
                     )
                 } else {
-                    NovaScanBridge.deliver(
-                        "Teks yang terbaca dari layar:\n\n$text"
-                    )
+                    sendQuestionToAI(text)
                 }
             }
             .addOnFailureListener { error ->
@@ -225,6 +221,42 @@ class ScreenCaptureService : Service() {
                 recognizer.close()
                 stopSelf()
             }
+    }
+
+    private fun sendQuestionToAI(ocrText: String) {
+
+        val prompt = """
+Kamu adalah NOVA AI, asisten belajar.
+
+Tugasmu adalah membaca teks hasil pemindaian layar berikut.
+Identifikasi pertanyaan, instruksi, dan pilihan jawaban jika ada.
+
+Berikan hasil dengan format:
+
+📘 SOAL
+Tuliskan inti pertanyaan yang terdeteksi.
+
+✅ JAWABAN
+Berikan jawaban yang paling tepat berdasarkan informasi soal.
+
+🧠 PENJELASAN
+Jelaskan alasan dan langkah penyelesaiannya secara sederhana.
+
+Jika ada pilihan A, B, C, D, atau lainnya:
+- Periksa setiap pilihan.
+- Sebutkan huruf dan isi pilihan yang benar.
+- Jelaskan alasan pilihan tersebut.
+
+Jika teks tidak lengkap atau tidak terbaca:
+- Jangan mengarang soal atau jawaban.
+- Sebutkan bagian yang perlu dipindai ulang.
+
+Berikut hasil pemindaian layar:
+
+$ocrText
+        """.trimIndent()
+
+        NovaScanBridge.deliver(prompt)
     }
 
     private fun createNotification() {
@@ -246,7 +278,7 @@ class ScreenCaptureService : Service() {
             channelId
         )
             .setContentTitle("NOVA is scanning")
-            .setContentText("Reading visible screen text.")
+            .setContentText("Recognizing visible screen questions.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
