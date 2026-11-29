@@ -17,7 +17,6 @@ import android.media.projection.MediaProjectionManager
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
-    private val purple = Color.rgb(145, 90, 255)
 
     companion object {
         const val ACTION_SCAN = "com.nova.ai.ACTION_SCAN_SCREEN"
@@ -27,6 +26,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        createInterface()
+        handleScanIntent(intent)
+    }
+
+    private fun createInterface() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -37,7 +41,7 @@ class MainActivity : Activity() {
         val title = TextView(this).apply {
             text = "NOVA AI"
             textSize = 34f
-            setTextColor(purple)
+            setTextColor(Color.rgb(145, 90, 255))
             gravity = Gravity.CENTER
         }
 
@@ -60,14 +64,7 @@ class MainActivity : Activity() {
             text = "Enable Floating Robot"
             setOnClickListener {
                 if (Settings.canDrawOverlays(this@MainActivity)) {
-                    try {
-                        startForegroundService(
-                            Intent(this@MainActivity, OverlayService::class.java)
-                        )
-                        status.text = "NOVA Robot is active!"
-                    } catch (e: Exception) {
-                        status.text = "Unable to start: ${e.message}"
-                    }
+                    startRobot()
                 } else {
                     val overlayIntent = Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -92,24 +89,28 @@ class MainActivity : Activity() {
         layout.addView(subtitle)
         layout.addView(status)
 
-        layout.addView(
-            enableButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
+        layout.addView(enableButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
-        layout.addView(
-            disableButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
+        layout.addView(disableButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
         setContentView(layout)
-        handleScanIntent(intent)
+    }
+
+    private fun startRobot() {
+        try {
+            startForegroundService(
+                Intent(this, OverlayService::class.java)
+            )
+            status.text = "NOVA Robot is active!"
+        } catch (e: Exception) {
+            status.text = "Unable to start: ${e.message}"
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -126,16 +127,20 @@ class MainActivity : Activity() {
     }
 
     private fun requestScreenCapture() {
-        val manager = getSystemService(
-            MEDIA_PROJECTION_SERVICE
-        ) as MediaProjectionManager
+        try {
+            val manager = getSystemService(
+                MEDIA_PROJECTION_SERVICE
+            ) as MediaProjectionManager
 
-        status.text = "Waiting for screen permission..."
+            status.text = "Waiting for screen permission..."
 
-        startActivityForResult(
-            manager.createScreenCaptureIntent(),
-            REQUEST_SCREEN_CAPTURE
-        )
+            startActivityForResult(
+                manager.createScreenCaptureIntent(),
+                REQUEST_SCREEN_CAPTURE
+            )
+        } catch (e: Exception) {
+            status.text = "Unable to start scan: ${e.message}"
+        }
     }
 
     @Deprecated("Deprecated in Android API")
