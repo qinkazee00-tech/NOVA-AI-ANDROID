@@ -11,6 +11,8 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
 
 class NovaChatPanel(
     context: Context,
@@ -28,9 +30,16 @@ class NovaChatPanel(
 
     private var activeMode = "Normal Assistant"
     private var privacyMode = false
+    private var lastScannedText = ""
 
     private val preferences =
         context.getSharedPreferences("nova_scores", Context.MODE_PRIVATE)
+
+    private val historyPrefs =
+        context.getSharedPreferences("nova_chat_history", Context.MODE_PRIVATE)
+
+    private val scanPrefs =
+        context.getSharedPreferences("nova_scan_history", Context.MODE_PRIVATE)
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
@@ -72,13 +81,25 @@ class NovaChatPanel(
             setTextColor(purple)
         }
 
-        val closeButton = makeButton("✕") {
-            NovaScanBridge.onResult = null
-            onClose()
-        }
-
         header.addView(title, LayoutParams(0, dp(48), 1f))
-        header.addView(closeButton, LayoutParams(dp(48), dp(44)))
+
+        header.addView(
+            makeButton("History") {
+                showChatHistory()
+            },
+            LayoutParams(dp(66), dp(42))
+        )
+
+        header.addView(
+            makeButton("✕") {
+                NovaScanBridge.onResult = null
+                onClose()
+            },
+            LayoutParams(dp(44), dp(42)).apply {
+                marginStart = dp(5)
+            }
+        )
+
         addView(header)
 
         val subtitle = TextView(context).apply {
@@ -103,7 +124,6 @@ class NovaChatPanel(
 
         val menu = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
         }
 
         menu.addView(makeButton("Practice Solver") {
@@ -128,6 +148,42 @@ class NovaChatPanel(
 
         menuScroll.addView(menu)
         addView(menuScroll)
+
+        val toolsScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+
+        val tools = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            setPadding(0, dp(7), 0, dp(5))
+        }
+
+        tools.addView(makeButton("New Chat") {
+            newChat()
+        }, menuParams())
+
+        tools.addView(makeButton("Scan History") {
+            showScanHistory()
+        }, menuParams())
+
+        tools.addView(makeButton("Rescan") {
+            if (lastScannedText.isNotBlank()) {
+                analyzeScannedQuestion(lastScannedText)
+            } else {
+                startScan()
+            }
+        }, menuParams())
+
+        tools.addView(makeButton("Auto Next Question", Color.rgb(91, 54, 145)) {
+            startScan()
+        }, menuParams())
+
+        tools.addView(makeButton("Clear History") {
+            confirmClearHistory()
+        }, menuParams())
+
+        toolsScroll.addView(tools)
+        addView(toolsScroll)
 
         scrollView = ScrollView(context).apply {
             isFillViewport = true
@@ -166,23 +222,7 @@ class NovaChatPanel(
         }
 
         val scanButton = makeButton("Scan", Color.rgb(91, 54, 145)) {
-            try {
-                val intent = Intent(
-                    context,
-                    MainActivity::class.java
-                ).apply {
-                    action = MainActivity.ACTION_SCAN
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                }
-                context.startActivity(intent)
-            } catch (e: Exception) {
-                addMessage(
-                    "NOVA",
-                    "Unable to open scanner: ${e.message}",
-                    false
-                )
-            }
+            startScan()
         }
 
         sendButton = makeButton("Send", purple) {
@@ -205,45 +245,36 @@ class NovaChatPanel(
 
         addView(inputRow)
 
+        loadChatHistory()
+
         NovaScanBridge.onResult = { result ->
-            addMessage("NOVA SCAN", result, false)
+            if (result.startsWith("NOVA:") ||
+                result.contains("tidak menemukan teks") ||
+                result.contains("Tidak berhasil")
+            ) {
+                addMessage("NOVA SCAN", result, false)
+            } else {
+                val scannedText = result
+                    .substringAfter("Teks yang terbaca dari layar:")
+                    .trim()
 
-            if (result.contains("Teks yang terbaca")) {
-                val scannedText = result.substringAfter("\n\n").trim()
-
-                if (scannedText.isNotBlank()) {
-                    addMessage(
-                        "NOVA",
-                        "Sedang menganalisis layar...",
-                        false
-                    )
-
-                    var placeholder: View? =
-                        if (messages.childCount > 0) {
-                            messages.getChildAt(messages.childCount - 1)
-                        } else null
-
-                    NovaApi.sendMessage(
-                        "Jelaskan isi layar berikut dengan jelas " +
-                        "dan bertahap untuk belajar:\n\n$scannedText"
-                    ) { success, reply ->
-                        placeholder?.let { messages.removeView(it) }
-                        addMessage(
-                            "NOVA",
-                            if (success) reply
-                            else "Gagal menganalisis: $reply",
-                            false
-                        )
-                    }
+                if (scannedText.isBlank()) {
+                    addMessage("NOVA SCAN", result, false)
+                } else {
+                    lastScannedText = scannedText
+                    saveScanHistory(scannedText)
+                    analyzeScannedQuestion(scannedText)
                 }
             }
         }
 
-        addMessage(
-            "NOVA",
-            "Halo! Aku NOVA. Ada yang bisa kubantu? 💜",
-            false
-        )
+        if (messages.childCount == 0) {
+            addMessage(
+                "NOVA",
+                "Halo! Aku NOVA. Aku siap membantu kamu belajar. 💜",
+                false
+            )
+        }
     }
 
     private fun menuParams() =
@@ -254,13 +285,35 @@ class NovaChatPanel(
             marginEnd = dp(6)
         }
 
+    private fun startScan() {
+        try {
+            val intent = Intent(
+                context,
+                MainActivity::class.java
+            ).apply {
+                action = MainActivity.ACTION_SCAN
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+
+            context.startActivity(intent)
+
+        } catch (e: Exception) {
+            addMessage(
+                "NOVA",
+                "Tidak dapat membuka scanner: ${e.message}",
+                false
+            )
+        }
+    }
+
     private fun setMode(mode: String) {
         activeMode = mode
         modeLabel.text = "Mode: $mode"
 
         addMessage(
             "NOVA",
-            "$mode activated. Silakan masukkan pertanyaanmu.",
+            "$mode aktif. Silakan masukkan pertanyaan.",
             false
         )
     }
@@ -269,11 +322,10 @@ class NovaChatPanel(
         privacyMode = !privacyMode
 
         if (privacyMode) {
-            messages.removeAllViews()
             modeLabel.text = "Mode: Privacy ON"
             addMessage(
                 "NOVA",
-                "Privacy Mode aktif. Pesan baru dari pengguna akan disamarkan di panel. Pesan yang dikirim tetap diproses oleh server AI.",
+                "Privacy Mode aktif. Pesan pengguna disamarkan di panel dan pesan baru tidak disimpan ke riwayat lokal. Pesan yang dikirim tetap diproses server AI.",
                 false
             )
         } else {
@@ -284,6 +336,262 @@ class NovaChatPanel(
                 false
             )
         }
+    }
+
+    private fun analyzeScannedQuestion(text: String) {
+        addMessage(
+            "NOVA SCAN",
+            "Teks soal berhasil dibaca. NOVA sedang menganalisis...",
+            false
+        )
+
+        val prompt = """
+Kamu adalah NOVA AI, asisten belajar.
+
+Analisis teks hasil pemindaian layar berikut.
+
+1. Identifikasi pertanyaan dan instruksi.
+2. Identifikasi pilihan jawaban jika tersedia.
+3. Tentukan jawaban paling tepat.
+4. Jelaskan alasan dan langkah penyelesaian.
+5. Jika teks tidak lengkap, jangan mengarang informasi.
+6. Jika ini tampak seperti ujian aktif atau penilaian yang sedang berlangsung, arahkan pengguna untuk memahami konsep dan langkah penyelesaian, bukan memberikan jawaban untuk diserahkan.
+
+Gunakan format:
+
+SOAL
+Ringkasan soal yang terbaca.
+
+JAWABAN
+Jawaban dan pilihan yang sesuai, jika konteksnya latihan.
+
+PENJELASAN
+Alasan dan langkah penyelesaian.
+
+HASIL PEMINDAIAN:
+$text
+        """.trimIndent()
+
+        requestAI(prompt)
+    }
+
+    private fun requestAI(prompt: String) {
+        sendButton.isEnabled = false
+        sendButton.text = "..."
+
+        NovaApi.sendMessage(prompt) { success, reply ->
+            addMessage(
+                "NOVA",
+                if (success) reply
+                else "Gagal menghubungi AI: $reply",
+                false
+            )
+
+            sendButton.isEnabled = true
+            sendButton.text = "Send"
+        }
+    }
+
+    private fun saveChatMessage(
+        sender: String,
+        message: String,
+        isUser: Boolean
+    ) {
+        if (privacyMode) return
+
+        try {
+            val array = JSONArray(
+                historyPrefs.getString("messages", "[]")
+            )
+
+            val item = JSONObject().apply {
+                put("sender", sender)
+                put("message", message)
+                put("user", isUser)
+            }
+
+            array.put(item)
+
+            // Keep the latest 150 messages.
+            val trimmed = JSONArray()
+            val start = maxOf(0, array.length() - 150)
+
+            for (i in start until array.length()) {
+                trimmed.put(array.getJSONObject(i))
+            }
+
+            historyPrefs.edit()
+                .putString("messages", trimmed.toString())
+                .apply()
+
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadChatHistory() {
+        try {
+            val array = JSONArray(
+                historyPrefs.getString("messages", "[]")
+            )
+
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+
+                addMessage(
+                    item.optString("sender"),
+                    item.optString("message"),
+                    item.optBoolean("user"),
+                    false
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun saveScanHistory(text: String) {
+        try {
+            val array = JSONArray(
+                scanPrefs.getString("scans", "[]")
+            )
+
+            val item = JSONObject().apply {
+                put("text", text)
+                put("time", System.currentTimeMillis())
+            }
+
+            array.put(item)
+
+            val trimmed = JSONArray()
+            val start = maxOf(0, array.length() - 50)
+
+            for (i in start until array.length()) {
+                trimmed.put(array.getJSONObject(i))
+            }
+
+            scanPrefs.edit()
+                .putString("scans", trimmed.toString())
+                .apply()
+
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showChatHistory() {
+        try {
+            val array = JSONArray(
+                historyPrefs.getString("messages", "[]")
+            )
+
+            if (array.length() == 0) {
+                addMessage("NOVA", "Belum ada riwayat chat.", false)
+                return
+            }
+
+            val items = ArrayList<String>()
+
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                items.add(
+                    item.optString("sender") + ": " +
+                    item.optString("message").take(65)
+                )
+            }
+
+            AlertDialog.Builder(context)
+                .setTitle("Chat History")
+                .setItems(items.toTypedArray()) { _, which ->
+                    val item = array.getJSONObject(which)
+                    addMessage(
+                        item.optString("sender"),
+                        item.optString("message"),
+                        item.optBoolean("user")
+                    )
+                }
+                .setNegativeButton("Close", null)
+                .show()
+
+        } catch (_: Exception) {
+            addMessage("NOVA", "Riwayat chat tidak dapat dibuka.", false)
+        }
+    }
+
+    private fun showScanHistory() {
+        try {
+            val array = JSONArray(
+                scanPrefs.getString("scans", "[]")
+            )
+
+            if (array.length() == 0) {
+                addMessage("NOVA", "Belum ada riwayat scan.", false)
+                return
+            }
+
+            val items = ArrayList<String>()
+
+            for (i in array.length() - 1 downTo 0) {
+                val item = array.getJSONObject(i)
+                items.add(
+                    item.optString("text").replace("\n", " ").take(75)
+                )
+            }
+
+            AlertDialog.Builder(context)
+                .setTitle("Scan History")
+                .setItems(items.toTypedArray()) { _, which ->
+                    val index = array.length() - 1 - which
+                    val text = array.getJSONObject(index)
+                        .optString("text")
+
+                    lastScannedText = text
+                    analyzeScannedQuestion(text)
+                }
+                .setNegativeButton("Close", null)
+                .setNeutralButton("Clear") { _, _ ->
+                    scanPrefs.edit().remove("scans").apply()
+                    addMessage("NOVA", "Scan History dihapus.", false)
+                }
+                .show()
+
+        } catch (_: Exception) {
+            addMessage("NOVA", "Scan History tidak dapat dibuka.", false)
+        }
+    }
+
+    private fun newChat() {
+        AlertDialog.Builder(context)
+            .setTitle("New Chat")
+            .setMessage("Mulai percakapan baru? Riwayat lama tetap tersimpan.")
+            .setPositiveButton("Start") { _, _ ->
+                messages.removeAllViews()
+                historyPrefs.edit().remove("messages").apply()
+
+                addMessage(
+                    "NOVA",
+                    "Percakapan baru dimulai. Ada yang ingin kamu pelajari?",
+                    false
+                )
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmClearHistory() {
+        AlertDialog.Builder(context)
+            .setTitle("Clear History")
+            .setMessage("Hapus seluruh riwayat chat dan hasil scan lokal?")
+            .setPositiveButton("Delete") { _, _ ->
+                historyPrefs.edit().clear().apply()
+                scanPrefs.edit().clear().apply()
+                messages.removeAllViews()
+
+                addMessage(
+                    "NOVA",
+                    "Riwayat lokal sudah dibersihkan.",
+                    false
+                )
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showScoreTracker() {
@@ -298,11 +606,11 @@ class NovaChatPanel(
         val scoreInput = EditText(context).apply {
             hint = "Your score (0-100)"
             inputType = InputType.TYPE_CLASS_NUMBER
-            setText(if (savedScore > 0) savedScore.toString() else "")
+            setText(savedScore.toString())
         }
 
         val targetInput = EditText(context).apply {
-            hint = "Target score (default 75)"
+            hint = "Target score"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(savedTarget.toString())
         }
@@ -337,7 +645,7 @@ class NovaChatPanel(
                 val status = if (score >= target) {
                     "Target tercapai!"
                 } else {
-                    "Masih perlu ${target - score} poin untuk mencapai target."
+                    "Masih perlu ${target - score} poin."
                 }
 
                 addMessage(
@@ -353,7 +661,8 @@ class NovaChatPanel(
     private fun addMessage(
         sender: String,
         message: String,
-        isUser: Boolean
+        isUser: Boolean,
+        save: Boolean = true
     ) {
         val displayedMessage =
             if (isUser && privacyMode) "••••••••••" else message
@@ -382,6 +691,10 @@ class NovaChatPanel(
 
         messages.addView(bubble, params)
 
+        if (save) {
+            saveChatMessage(sender, message, isUser)
+        }
+
         scrollView.post {
             scrollView.fullScroll(View.FOCUS_DOWN)
         }
@@ -389,51 +702,27 @@ class NovaChatPanel(
 
     private fun sendMessage() {
         val message = input.text.toString().trim()
-        if (message.isEmpty()) return
+        if (message.isEmpty() || !sendButton.isEnabled) return
 
         addMessage("You", message, true)
         input.setText("")
 
-        sendButton.isEnabled = false
-        sendButton.text = "..."
-
-        addMessage("NOVA", "Sedang berpikir...", false)
-
         val prompt = when (activeMode) {
             "Practice Solver" ->
-                "Bantu saya memahami dan menyelesaikan latihan berikut " +
-                "dengan langkah-langkah yang jelas. Jelaskan konsepnya " +
-                "agar saya bisa belajar, bukan sekadar menyalin jawaban:\n\n$message"
+                "Bantu saya memahami dan menyelesaikan latihan berikut. " +
+                "Jelaskan konsep dan langkahnya agar saya bisa belajar:\n\n$message"
 
             "AI Answer Assistant" ->
-                "Bantu jawab pertanyaan berikut dengan jawaban yang " +
-                "akurat, jelas, dan mudah dipahami:\n\n$message"
+                "Bantu jawab pertanyaan berikut dengan akurat dan mudah dipahami:\n\n$message"
 
             "Detailed Explanation" ->
-                "Berikan penjelasan mendalam dan bertahap tentang " +
-                "pertanyaan berikut. Sertakan konsep dan contoh jika relevan:\n\n$message"
+                "Berikan penjelasan mendalam dan bertahap. Sertakan contoh jika relevan:\n\n$message"
 
             else -> message
         }
 
-        var placeholder: View? =
-            if (messages.childCount > 0) {
-                messages.getChildAt(messages.childCount - 1)
-            } else null
+        addMessage("NOVA", "Sedang berpikir...", false)
 
-        NovaApi.sendMessage(prompt) { success, reply ->
-            placeholder?.let { messages.removeView(it) }
-
-            addMessage(
-                "NOVA",
-                if (success) reply
-                else "Maaf, terjadi masalah: $reply",
-                false
-            )
-
-            sendButton.isEnabled = true
-            sendButton.text = "Send"
-            placeholder = null
-        }
+        requestAI(prompt)
     }
 }
