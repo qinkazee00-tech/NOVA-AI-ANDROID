@@ -22,10 +22,10 @@ import kotlin.random.Random
 class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private var robot: RobotView? = null
-    private var animator: ValueAnimator? = null
 
-    private val handler = Handler(Looper.getMainLooper())
+    private var robot: RobotView? = null
+    private var chatPanel: NovaChatPanel? = null
+    private var animator: ValueAnimator? = null
 
     private var startX = 0
     private var startY = 0
@@ -38,17 +38,15 @@ class OverlayService : Service() {
     private fun startNovaForeground() {
         val channelId = "nova_overlay_channel"
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(
                 channelId,
                 "NOVA Assistant",
                 NotificationManager.IMPORTANCE_LOW
             )
 
-            val manager =
-                getSystemService(NotificationManager::class.java)
-
-            manager.createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(channel)
         }
 
         val notification = Notification.Builder(this, channelId)
@@ -77,9 +75,9 @@ class OverlayService : Service() {
         windowManager =
             getSystemService(WINDOW_SERVICE) as WindowManager
 
-        val params = WindowManager.LayoutParams(
-            dp(100),
-            dp(100),
+        val robotParams = WindowManager.LayoutParams(
+            dp(76),
+            dp(76),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
@@ -89,30 +87,31 @@ class OverlayService : Service() {
             y = dp(240)
         }
 
-        robot = RobotView(this).apply {
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        }
+        robot = RobotView(this)
 
         robot?.setOnTouchListener { view, event ->
 
             when (event.action) {
 
                 MotionEvent.ACTION_DOWN -> {
-                    startX = params.x
-                    startY = params.y
+                    startX = robotParams.x
+                    startY = robotParams.y
                     touchX = event.rawX
                     touchY = event.rawY
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    params.x =
+                    robotParams.x =
                         startX + (event.rawX - touchX).toInt()
 
-                    params.y =
+                    robotParams.y =
                         startY + (event.rawY - touchY).toInt()
 
-                    windowManager.updateViewLayout(view, params)
+                    windowManager.updateViewLayout(
+                        view,
+                        robotParams
+                    )
                     true
                 }
 
@@ -122,13 +121,8 @@ class OverlayService : Service() {
                         abs(event.rawY - touchY) > dp(8)
 
                     if (!moved) {
-                        robot?.nextExpression()
-
-                        Toast.makeText(
-                            this,
-                            "Halo! Aku NOVA 💜",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        robot?.showHappy()
+                        showChatPanel()
                     }
 
                     true
@@ -139,10 +133,10 @@ class OverlayService : Service() {
         }
 
         robot?.let {
-            windowManager.addView(it, params)
+            windowManager.addView(it, robotParams)
         }
 
-        animator = ValueAnimator.ofFloat(-4f, 4f).apply {
+        animator = ValueAnimator.ofFloat(-3f, 3f).apply {
             duration = 1500
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
@@ -157,11 +151,68 @@ class OverlayService : Service() {
         }
     }
 
+    private fun showChatPanel() {
+        if (chatPanel != null) return
+
+        val metrics = resources.displayMetrics
+
+        val panelWidth = minOf(
+            dp(360),
+            metrics.widthPixels - dp(24)
+        )
+
+        val panelHeight = minOf(
+            dp(520),
+            metrics.heightPixels - dp(100)
+        )
+
+        val panel = NovaChatPanel(this) {
+            closeChatPanel()
+        }
+
+        val params = WindowManager.LayoutParams(
+            panelWidth,
+            panelHeight,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.CENTER
+            softInputMode =
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+
+        try {
+            windowManager.addView(panel, params)
+            chatPanel = panel
+            robot?.showThinking()
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "Cannot open NOVA chat: ${e.message}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun closeChatPanel() {
+        chatPanel?.let {
+            if (it.isAttachedToWindow) {
+                windowManager.removeView(it)
+            }
+        }
+
+        chatPanel = null
+        robot?.showNormal()
+    }
+
     override fun onDestroy() {
         animator?.cancel()
         animator = null
 
-        handler.removeCallbacksAndMessages(null)
+        closeChatPanel()
+
+        robot?.dispose()
 
         robot?.let {
             if (it.isAttachedToWindow) {
@@ -170,6 +221,7 @@ class OverlayService : Service() {
         }
 
         robot = null
+
         super.onDestroy()
     }
 
@@ -203,19 +255,18 @@ class OverlayService : Service() {
         private var expression = Expression.NORMAL
         private var blinking = false
 
-        private val blinkHandler =
-            Handler(Looper.getMainLooper())
+        private val handler = Handler(Looper.getMainLooper())
 
         private val blinkRunnable = object : Runnable {
             override fun run() {
                 blinking = true
                 invalidate()
 
-                blinkHandler.postDelayed({
+                handler.postDelayed({
                     blinking = false
                     invalidate()
 
-                    blinkHandler.postDelayed(
+                    handler.postDelayed(
                         this,
                         Random.nextLong(2500, 6000)
                     )
@@ -225,51 +276,57 @@ class OverlayService : Service() {
 
         private val idleRunnable = object : Runnable {
             override fun run() {
-                expression = when (Random.nextInt(4)) {
-                    0 -> Expression.HAPPY
-                    1 -> Expression.THINKING
-                    2 -> Expression.SLEEPY
-                    else -> Expression.NORMAL
+                if (expression == Expression.NORMAL ||
+                    expression == Expression.HAPPY
+                ) {
+                    expression = when (Random.nextInt(4)) {
+                        0 -> Expression.HAPPY
+                        1 -> Expression.THINKING
+                        2 -> Expression.SURPRISED
+                        else -> Expression.NORMAL
+                    }
+
+                    invalidate()
                 }
 
-                invalidate()
-
-                blinkHandler.postDelayed(
+                handler.postDelayed(
                     this,
-                    Random.nextLong(6000, 10000)
+                    Random.nextLong(7000, 11000)
                 )
             }
         }
 
         init {
-            blinkHandler.postDelayed(
-                blinkRunnable,
-                2500
-            )
-
-            blinkHandler.postDelayed(
-                idleRunnable,
-                5000
-            )
+            handler.postDelayed(blinkRunnable, 2500)
+            handler.postDelayed(idleRunnable, 5000)
         }
 
-        fun nextExpression() {
-            expression = when (expression) {
-                Expression.NORMAL -> Expression.HAPPY
-                Expression.HAPPY -> Expression.SURPRISED
-                Expression.SURPRISED -> Expression.THINKING
-                Expression.THINKING -> Expression.SLEEPY
-                Expression.SLEEPY -> Expression.NORMAL
-            }
-
+        fun showHappy() {
+            expression = Expression.HAPPY
             invalidate()
         }
 
-        private fun drawGradientBody(
+        fun showThinking() {
+            expression = Expression.THINKING
+            invalidate()
+        }
+
+        fun showNormal() {
+            expression = Expression.NORMAL
+            invalidate()
+        }
+
+        fun dispose() {
+            handler.removeCallbacksAndMessages(null)
+        }
+
+        private fun gradient(
             canvas: Canvas,
             rect: RectF,
             radius: Float
         ) {
+            paint.style = Paint.Style.FILL
+
             paint.shader = LinearGradient(
                 rect.left,
                 rect.top,
@@ -278,16 +335,16 @@ class OverlayService : Service() {
                 intArrayOf(
                     Color.WHITE,
                     white,
-                    Color.rgb(195, 184, 225)
+                    Color.rgb(190, 177, 225)
                 ),
                 null,
                 Shader.TileMode.CLAMP
             )
 
             paint.setShadowLayer(
-                9f,
-                0f,
                 5f,
+                0f,
+                3f,
                 Color.argb(100, 100, 45, 180)
             )
 
@@ -306,22 +363,16 @@ class OverlayService : Service() {
             canvas: Canvas,
             x: Float,
             y: Float,
-            width: Float,
-            height: Float
+            w: Float,
+            h: Float
         ) {
             paint.style = Paint.Style.FILL
-
-            paint.color = Color.rgb(190, 120, 255)
-            paint.setShadowLayer(10f, 0f, 0f, purple)
+            paint.color = Color.rgb(195, 130, 255)
+            paint.setShadowLayer(7f, 0f, 0f, purple)
 
             if (blinking || expression == Expression.SLEEPY) {
                 canvas.drawRoundRect(
-                    RectF(
-                        x - width / 2,
-                        y - 2f,
-                        x + width / 2,
-                        y + 2f
-                    ),
+                    RectF(x - w / 2, y - 2f, x + w / 2, y + 2f),
                     3f,
                     3f,
                     paint
@@ -329,10 +380,10 @@ class OverlayService : Service() {
             } else {
                 canvas.drawRoundRect(
                     RectF(
-                        x - width / 2,
-                        y - height / 2,
-                        x + width / 2,
-                        y + height / 2
+                        x - w / 2,
+                        y - h / 2,
+                        x + w / 2,
+                        y + h / 2
                     ),
                     7f,
                     7f,
@@ -349,78 +400,134 @@ class OverlayService : Service() {
             val scale = minOf(width, height) / 100f
 
             canvas.save()
-
             canvas.translate(
                 (width - 100 * scale) / 2,
                 (height - 100 * scale) / 2
             )
-
             canvas.scale(scale, scale)
 
-            // Floating shadow
+            // Ground shadow
+            paint.color = Color.argb(55, 120, 65, 190)
             paint.style = Paint.Style.FILL
-            paint.color = Color.argb(55, 130, 70, 220)
-
             canvas.drawOval(
-                RectF(14f, 84f, 86f, 96f),
+                RectF(25f, 91f, 75f, 98f),
                 paint
             )
 
             // Antenna
             paint.color = white
             canvas.drawRoundRect(
-                RectF(47f, 3f, 53f, 24f),
-                4f,
-                4f,
+                RectF(48f, 4f, 52f, 20f),
+                3f,
+                3f,
                 paint
             )
 
             paint.color = purple
-            paint.setShadowLayer(9f, 0f, 0f, purple)
-            canvas.drawCircle(50f, 5f, 6f, paint)
+            paint.setShadowLayer(7f, 0f, 0f, purple)
+            canvas.drawCircle(50f, 5f, 5f, paint)
             paint.clearShadowLayer()
 
-            // Body
-            drawGradientBody(
+            // Tiny legs
+            gradient(
                 canvas,
-                RectF(12f, 18f, 88f, 91f),
-                25f
+                RectF(38f, 79f, 47f, 94f),
+                5f
             )
 
-            // Side ears
+            gradient(
+                canvas,
+                RectF(53f, 79f, 62f, 94f),
+                5f
+            )
+
+            // Tiny feet
+            gradient(
+                canvas,
+                RectF(33f, 89f, 48f, 96f),
+                4f
+            )
+
+            gradient(
+                canvas,
+                RectF(52f, 89f, 67f, 96f),
+                4f
+            )
+
+            // Arms
+            gradient(
+                canvas,
+                RectF(17f, 57f, 31f, 76f),
+                7f
+            )
+
+            gradient(
+                canvas,
+                RectF(69f, 57f, 83f, 76f),
+                7f
+            )
+
+            // Small torso
+            gradient(
+                canvas,
+                RectF(30f, 64f, 70f, 87f),
+                12f
+            )
+
+            // Chest emblem
             paint.color = purple
 
+            val diamond = Path().apply {
+                moveTo(50f, 68f)
+                lineTo(57f, 76f)
+                lineTo(50f, 83f)
+                lineTo(43f, 76f)
+                close()
+            }
+
+            canvas.drawPath(diamond, paint)
+
+            paint.color = Color.WHITE
+            canvas.drawCircle(50f, 76f, 2.5f, paint)
+
+            // Large head
+            gradient(
+                canvas,
+                RectF(11f, 17f, 89f, 73f),
+                23f
+            )
+
+            // Side details
+            paint.color = purple
             canvas.drawRoundRect(
-                RectF(4f, 36f, 20f, 62f),
-                8f,
-                8f,
+                RectF(5f, 39f, 19f, 58f),
+                7f,
+                7f,
                 paint
             )
 
             canvas.drawRoundRect(
-                RectF(80f, 36f, 96f, 62f),
-                8f,
-                8f,
+                RectF(81f, 39f, 95f, 58f),
+                7f,
+                7f,
                 paint
             )
 
-            // Dark glass face
+            // Black face screen
             paint.color = dark
-
             canvas.drawRoundRect(
-                RectF(19f, 27f, 81f, 68f),
-                17f,
-                17f,
+                RectF(19f, 27f, 81f, 65f),
+                15f,
+                15f,
                 paint
             )
 
-            // Face reflection
+            // Glass reflection
             paint.color = Color.argb(35, 255, 255, 255)
-
             canvas.drawArc(
-                RectF(23f, 29f, 76f, 55f),
+                RectF(23f, 28f, 76f, 53f),
                 190f,
-                150f,
+                145f,
                 false,
                 paint
             )
@@ -428,39 +535,37 @@ class OverlayService : Service() {
             // Eyes
             when (expression) {
 
+                Expression.HAPPY -> {
+                    paint.color = purple
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 3.5f
+                    paint.strokeCap = Paint.Cap.ROUND
+
+                    canvas.drawArc(
+                        RectF(29f, 37f, 45f, 51f),
+                        200f,
+                        140f,
+                        false,
+                        paint
+                    )
+
+                    canvas.drawArc(
+                        RectF(55f, 37f, 71f, 51f),
+                        200f,
+                        140f,
+                        false,
+                        paint
+                    )
+                }
+
                 Expression.SURPRISED -> {
                     drawEye(canvas, 37f, 44f, 12f, 15f)
                     drawEye(canvas, 63f, 44f, 12f, 15f)
                 }
 
                 Expression.THINKING -> {
-                    drawEye(canvas, 37f, 45f, 12f, 7f)
+                    drawEye(canvas, 37f, 44f, 12f, 7f)
                     drawEye(canvas, 63f, 42f, 12f, 7f)
-                }
-
-                Expression.HAPPY -> {
-                    paint.color = purple
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = 4f
-                    paint.strokeCap = Paint.Cap.ROUND
-
-                    canvas.drawArc(
-                        RectF(29f, 38f, 45f, 51f),
-                        200f,
-                        140f,
-                        false,
-                        paint
-                    )
-
-                    canvas.drawArc(
-                        RectF(55f, 38f, 71f, 51f),
-                        200f,
-                        140f,
-                        false,
-                        paint
-                    )
-
-                    paint.style = Paint.Style.FILL
                 }
 
                 else -> {
@@ -479,7 +584,7 @@ class OverlayService : Service() {
 
                 Expression.HAPPY -> {
                     canvas.drawArc(
-                        RectF(42f, 49f, 58f, 62f),
+                        RectF(42f, 48f, 58f, 61f),
                         15f,
                         150f,
                         false,
@@ -497,23 +602,15 @@ class OverlayService : Service() {
 
                 Expression.THINKING -> {
                     canvas.drawLine(
-                        45f, 56f,
-                        55f, 54f,
-                        paint
-                    )
-                }
-
-                Expression.SLEEPY -> {
-                    canvas.drawLine(
                         45f, 55f,
-                        55f, 55f,
+                        55f, 53f,
                         paint
                     )
                 }
 
                 else -> {
                     canvas.drawArc(
-                        RectF(43f, 48f, 57f, 60f),
+                        RectF(43f, 49f, 57f, 60f),
                         15f,
                         150f,
                         false,
@@ -521,24 +618,6 @@ class OverlayService : Service() {
                     )
                 }
             }
-
-            paint.style = Paint.Style.FILL
-
-            // Chest
-            paint.color = purple
-
-            val diamond = Path().apply {
-                moveTo(50f, 73f)
-                lineTo(58f, 81f)
-                lineTo(50f, 89f)
-                lineTo(42f, 81f)
-                close()
-            }
-
-            canvas.drawPath(diamond, paint)
-
-            paint.color = Color.WHITE
-            canvas.drawCircle(50f, 81f, 3f, paint)
 
             canvas.restore()
         }
