@@ -54,7 +54,15 @@ private fun startNovaForeground() {
         .setOngoing(true)
         .build()
 
+    if (Build.VERSION.SDK_INT >= 29) {
+    startForeground(
+        1001,
+        notification,
+        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+    )
+} else {
     startForeground(1001, notification)
+    }
 }
 
     override fun onCreate() {
