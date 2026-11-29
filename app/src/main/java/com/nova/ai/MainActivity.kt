@@ -61,7 +61,7 @@ val overlayButton = Button(this).apply {
                     OverlayService::class.java
                 )
 
-                startService(serviceIntent)
+                startForegroundService(serviceIntent)
 
                 status.text = "NOVA Robot is active!"
                 text = "NOVA Robot Active"
