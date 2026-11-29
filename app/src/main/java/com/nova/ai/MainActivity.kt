@@ -12,22 +12,14 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.media.projection.MediaProjectionManager
 
 class MainActivity : Activity() {
 
-    private lateinit var projectionManager: MediaProjectionManager
     private lateinit var status: TextView
-
-    private val screenCaptureRequestCode = 1001
     private val purple = Color.rgb(145, 90, 255)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        projectionManager = getSystemService(
-            MEDIA_PROJECTION_SERVICE
-        ) as MediaProjectionManager
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -51,41 +43,52 @@ class MainActivity : Activity() {
         }
 
         status = TextView(this).apply {
-            text = "NOVA is ready to be configured."
+            text = "NOVA is ready."
             textSize = 14f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, 32, 0, 24)
         }
 
-        val overlayButton = Button(this).apply {
+        val enableButton = Button(this).apply {
             text = "Enable Floating Robot"
 
             setOnClickListener {
                 if (Settings.canDrawOverlays(this@MainActivity)) {
                     try {
-                        val serviceIntent = Intent(
-                            this@MainActivity,
-                            OverlayService::class.java
+                        startForegroundService(
+                            Intent(
+                                this@MainActivity,
+                                OverlayService::class.java
+                            )
                         )
 
-                        startForegroundService(serviceIntent)
-
                         status.text = "NOVA Robot is active!"
-                        text = "NOVA Robot Active"
-
                     } catch (e: Exception) {
-                        status.text =
-                            "Unable to start NOVA: ${e.message}"
+                        status.text = "Unable to start: ${e.message}"
                     }
                 } else {
                     val intent = Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:$packageName")
                     )
-
                     startActivity(intent)
                 }
+            }
+        }
+
+        val disableButton = Button(this).apply {
+            text = "Turn OFF Robot"
+
+            setOnClickListener {
+                stopService(
+                    Intent(
+                        this@MainActivity,
+                        OverlayService::class.java
+                    )
+                )
+
+                status.text = "NOVA Robot is turned OFF."
             }
         }
 
@@ -94,7 +97,15 @@ class MainActivity : Activity() {
         layout.addView(status)
 
         layout.addView(
-            overlayButton,
+            enableButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        layout.addView(
+            disableButton,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -102,17 +113,5 @@ class MainActivity : Activity() {
         )
 
         setContentView(layout)
-    }
-
-    override fun onResume() {
-        super.onResume()
-
-        if (::status.isInitialized) {
-            status.text = if (Settings.canDrawOverlays(this)) {
-                "Overlay permission granted"
-            } else {
-                "Overlay permission required"
-            }
-        }
     }
 }
