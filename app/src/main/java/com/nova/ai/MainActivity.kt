@@ -17,13 +17,10 @@ import android.media.projection.MediaProjectionManager
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
-
     private val purple = Color.rgb(145, 90, 255)
 
     companion object {
-        const val ACTION_SCAN =
-            "com.nova.ai.ACTION_SCAN_SCREEN"
-
+        const val ACTION_SCAN = "com.nova.ai.ACTION_SCAN_SCREEN"
         private const val REQUEST_SCREEN_CAPTURE = 200
     }
 
@@ -61,42 +58,32 @@ class MainActivity : Activity() {
 
         val enableButton = Button(this).apply {
             text = "Enable Floating Robot"
-
             setOnClickListener {
                 if (Settings.canDrawOverlays(this@MainActivity)) {
                     try {
                         startForegroundService(
-                            Intent(
-                                this@MainActivity,
-                                OverlayService::class.java
-                            )
+                            Intent(this@MainActivity, OverlayService::class.java)
                         )
-
                         status.text = "NOVA Robot is active!"
                     } catch (e: Exception) {
                         status.text = "Unable to start: ${e.message}"
                     }
                 } else {
-                    val intent = Intent(
+                    val overlayIntent = Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:$packageName")
                     )
-                    startActivity(intent)
+                    startActivity(overlayIntent)
                 }
             }
         }
 
         val disableButton = Button(this).apply {
             text = "Turn OFF Robot"
-
             setOnClickListener {
                 stopService(
-                    Intent(
-                        this@MainActivity,
-                        OverlayService::class.java
-                    )
+                    Intent(this@MainActivity, OverlayService::class.java)
                 )
-
                 status.text = "NOVA Robot is turned OFF."
             }
         }
@@ -122,7 +109,6 @@ class MainActivity : Activity() {
         )
 
         setContentView(layout)
-
         handleScanIntent(intent)
     }
 
@@ -136,29 +122,23 @@ class MainActivity : Activity() {
         if (intent?.action != ACTION_SCAN) return
 
         intent.action = null
-
         requestScreenCapture()
     }
 
     private fun requestScreenCapture() {
-        try {
-            val manager = getSystemService(
-                MEDIA_PROJECTION_SERVICE
-            ) as MediaProjectionManager
+        val manager = getSystemService(
+            MEDIA_PROJECTION_SERVICE
+        ) as MediaProjectionManager
 
-            status.text = "Waiting for screen permission..."
+        status.text = "Waiting for screen permission..."
 
-            startActivityForResult(
-                manager.createScreenCaptureIntent(),
-                REQUEST_SCREEN_CAPTURE
-            )
-
-        } catch (e: Exception) {
-            status.text = "Scan error: ${e.message}"
-        }
+        startActivityForResult(
+            manager.createScreenCaptureIntent(),
+            REQUEST_SCREEN_CAPTURE
+        )
     }
 
-    @Deprecated("Using Android activity result callback")
+    @Deprecated("Deprecated in Android API")
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
@@ -169,24 +149,25 @@ class MainActivity : Activity() {
         if (requestCode != REQUEST_SCREEN_CAPTURE) return
 
         if (resultCode == RESULT_OK && data != null) {
-
-            val serviceIntent = Intent(
-                this,
-                ScreenCaptureService::class.java
-            ).apply {
-                putExtra("resultCode", resultCode)
-                putExtra("projectionData", data)
-            }
-
             try {
-                startForegroundService(serviceIntent)
-                status.text = "NOVA is scanning your screen..."
-            } catch (e: Exception) {
-                status.text = "Unable to start scanner: ${e.message}"
-            }
+                val serviceIntent = Intent(
+                    this,
+                    ScreenCaptureService::class.java
+                ).apply {
+                    putExtra("resultCode", resultCode)
+                    putExtra("projectionData", data)
+                }
 
+                startForegroundService(serviceIntent)
+
+                // Return to the previously opened app.
+                finish()
+
+            } catch (e: Exception) {
+                status.text = "Scan failed: ${e.message}"
+            }
         } else {
-            status.text = "Screen capture permission cancelled."
+            status.text = "Screen capture permission denied."
         }
     }
 }
