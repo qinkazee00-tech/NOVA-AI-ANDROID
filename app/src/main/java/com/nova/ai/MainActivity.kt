@@ -16,6 +16,8 @@ import android.media.projection.MediaProjectionManager
 
 class MainActivity : Activity() {
 
+    private lateinit var projectionManager: MediaProjectionManager
+private val screenCaptureRequestCode = 1001
     private val purple = Color.rgb(145, 90, 255)
 
     override fun onCreate(savedInstanceState: Bundle?) {
