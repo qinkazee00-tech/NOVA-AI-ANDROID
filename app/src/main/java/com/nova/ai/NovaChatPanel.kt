@@ -169,19 +169,20 @@ class NovaChatPanel(
             )
         }
 
-        val params = LayoutParams(
-            LayoutParams.WRAP_CONTENT,
-            LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = dp(6)
-            bottomMargin = dp(6)
-            gravity = if (isUser) {
-                Gravity.END
-            } else {
-                Gravity.START
-            }
-            maxWidth = dp(270)
-        }
+        bubble.maxWidth = dp(270)
+
+val params = LayoutParams(
+    LayoutParams.WRAP_CONTENT,
+    LayoutParams.WRAP_CONTENT
+).apply {
+    topMargin = dp(6)
+    bottomMargin = dp(6)
+    gravity = if (isUser) {
+        Gravity.END
+    } else {
+        Gravity.START
+    }
+}
 
         messages.addView(bubble, params)
 
