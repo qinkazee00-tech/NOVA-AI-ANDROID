@@ -286,4 +286,15 @@ private fun startNovaForeground() {
             canvas.restore()
         }
     }
+        override fun onDestroy() {
+    super.onDestroy()
+
+    try {
+        if (::windowManager.isInitialized && ::robotView.isInitialized) {
+            windowManager.removeView(robotView)
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+        }
 }
