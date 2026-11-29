@@ -14,8 +14,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.util.DisplayMetrics
 import android.view.WindowManager
+import android.util.DisplayMetrics
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -25,9 +25,11 @@ class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var reader: ImageReader? = null
     private var display: VirtualDisplay? = null
-    private var scanning = false
 
     private val handler = Handler(Looper.getMainLooper())
+
+    private var scanning = false
+    private var attempts = 0
 
     override fun onStartCommand(
         intent: Intent?,
@@ -47,10 +49,11 @@ class ScreenCaptureService : Service() {
             )
         } else {
             @Suppress("DEPRECATION")
-            intent?.getParcelableExtra("projectionData")
+            intent?.getParcelableExtra<Intent>("projectionData")
         }
 
         if (resultCode != Activity.RESULT_OK || data == null) {
+            reportError("Izin screen capture tidak tersedia.")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -64,9 +67,9 @@ class ScreenCaptureService : Service() {
         resultCode: Int,
         data: Intent
     ) {
-        createNotification()
-
         try {
+            createNotification()
+
             val manager = getSystemService(
                 MEDIA_PROJECTION_SERVICE
             ) as MediaProjectionManager
@@ -76,47 +79,14 @@ class ScreenCaptureService : Service() {
                 data
             )
 
-            if (projection == null) {
-                NovaScanBridge.deliver(
-                    "NOVA: Tidak bisa memulai screen capture."
+            val activeProjection = projection
+                ?: throw IllegalStateException(
+                    "MediaProjection tidak tersedia."
                 )
-                stopSelf()
-                return
-            }
 
-            val metrics = DisplayMetrics()
-
-            @Suppress("DEPRECATION")
-            (getSystemService(WINDOW_SERVICE) as WindowManager)
-                .defaultDisplay.getRealMetrics(metrics)
-
-            val width = metrics.widthPixels
-            val height = metrics.heightPixels
-            val density = metrics.densityDpi
-
-            reader = ImageReader.newInstance(
-                width,
-                height,
-                android.graphics.PixelFormat.RGBA_8888,
-                2
-            )
-
-            display = projection?.createVirtualDisplay(
-                "NOVA Screen Capture",
-                width,
-                height,
-                density,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                reader?.surface,
-                null,
-                handler
-            )
-
-            handler.postDelayed({
-                captureFrame()
-            }, 900)
-
-            projection?.registerCallback(
+            // Android 14+ requires callback registration
+            // before creating the VirtualDisplay.
+            activeProjection.registerCallback(
                 object : MediaProjection.Callback() {
                     override fun onStop() {
                         cleanup()
@@ -126,64 +96,102 @@ class ScreenCaptureService : Service() {
                 handler
             )
 
-        } catch (e: Exception) {
-            NovaScanBridge.deliver(
-                "NOVA Scan error: ${e.message}"
+            val metrics = DisplayMetrics()
+
+            @Suppress("DEPRECATION")
+            (getSystemService(WINDOW_SERVICE) as WindowManager)
+                .defaultDisplay.getRealMetrics(metrics)
+
+            reader = ImageReader.newInstance(
+                metrics.widthPixels,
+                metrics.heightPixels,
+                android.graphics.PixelFormat.RGBA_8888,
+                2
             )
+
+            display = activeProjection.createVirtualDisplay(
+                "NOVA Screen Capture",
+                metrics.widthPixels,
+                metrics.heightPixels,
+                metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader?.surface,
+                null,
+                handler
+            )
+
+            handler.postDelayed({
+                captureFrame()
+            }, 1200)
+
+        } catch (e: Exception) {
+            reportError("Gagal memulai pemindaian: ${e.message}")
             stopSelf()
         }
     }
 
     private fun captureFrame() {
         if (scanning) return
-        scanning = true
 
         val image = reader?.acquireLatestImage()
 
         if (image == null) {
-            scanning = false
-            handler.postDelayed({
-                captureFrame()
-            }, 500)
+            attempts++
+
+            if (attempts < 8) {
+                handler.postDelayed({
+                    captureFrame()
+                }, 350)
+            } else {
+                reportError(
+                    "Tidak berhasil mengambil gambar layar."
+                )
+                stopSelf()
+            }
+
             return
         }
+
+        scanning = true
+
+        var bitmap: Bitmap? = null
 
         try {
             val plane = image.planes[0]
             val buffer = plane.buffer
             val pixelStride = plane.pixelStride
             val rowStride = plane.rowStride
+
             val rowPadding =
                 rowStride - pixelStride * image.width
 
-            val bitmap = Bitmap.createBitmap(
+            val paddedBitmap = Bitmap.createBitmap(
                 image.width + rowPadding / pixelStride,
                 image.height,
                 Bitmap.Config.ARGB_8888
             )
 
-            bitmap.copyPixelsFromBuffer(buffer)
-            image.close()
+            paddedBitmap.copyPixelsFromBuffer(buffer)
 
-            val cropped = Bitmap.createBitmap(
-                bitmap,
+            bitmap = Bitmap.createBitmap(
+                paddedBitmap,
                 0,
                 0,
                 image.width,
                 image.height
             )
 
-            bitmap.recycle()
-
-            recognizeText(cropped)
+            paddedBitmap.recycle()
 
         } catch (e: Exception) {
-            image.close()
-            scanning = false
-            NovaScanBridge.deliver(
-                "NOVA: Gagal mengambil gambar layar: ${e.message}"
-            )
+            reportError("Gagal memproses gambar: ${e.message}")
             stopSelf()
+        } finally {
+            image.close()
+        }
+
+        if (bitmap != null) {
+            recognizeText(bitmap)
         }
     }
 
@@ -192,9 +200,9 @@ class ScreenCaptureService : Service() {
             TextRecognizerOptions.DEFAULT_OPTIONS
         )
 
-        val inputImage = InputImage.fromBitmap(bitmap, 0)
+        val image = InputImage.fromBitmap(bitmap, 0)
 
-        recognizer.process(inputImage)
+        recognizer.process(image)
             .addOnSuccessListener { result ->
 
                 val text = result.text.trim()
@@ -210,14 +218,11 @@ class ScreenCaptureService : Service() {
                 }
             }
             .addOnFailureListener { error ->
-                NovaScanBridge.deliver(
-                    "OCR error: ${error.message}"
-                )
+                reportError("OCR error: ${error.message}")
             }
             .addOnCompleteListener {
                 bitmap.recycle()
                 recognizer.close()
-                scanning = false
                 stopSelf()
             }
     }
@@ -257,12 +262,19 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun reportError(message: String) {
+        NovaScanBridge.deliver("NOVA: $message")
+    }
+
     private fun cleanup() {
         handler.removeCallbacksAndMessages(null)
+
         display?.release()
         display = null
+
         reader?.close()
         reader = null
+
         projection = null
     }
 
