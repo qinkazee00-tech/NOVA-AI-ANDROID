@@ -12,11 +12,20 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.media.projection.MediaProjectionManager
 
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
+
     private val purple = Color.rgb(145, 90, 255)
+
+    companion object {
+        const val ACTION_SCAN =
+            "com.nova.ai.ACTION_SCAN_SCREEN"
+
+        private const val REQUEST_SCREEN_CAPTURE = 200
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -113,5 +122,71 @@ class MainActivity : Activity() {
         )
 
         setContentView(layout)
+
+        handleScanIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleScanIntent(intent)
+    }
+
+    private fun handleScanIntent(intent: Intent?) {
+        if (intent?.action != ACTION_SCAN) return
+
+        intent.action = null
+
+        requestScreenCapture()
+    }
+
+    private fun requestScreenCapture() {
+        try {
+            val manager = getSystemService(
+                MEDIA_PROJECTION_SERVICE
+            ) as MediaProjectionManager
+
+            status.text = "Waiting for screen permission..."
+
+            startActivityForResult(
+                manager.createScreenCaptureIntent(),
+                REQUEST_SCREEN_CAPTURE
+            )
+
+        } catch (e: Exception) {
+            status.text = "Scan error: ${e.message}"
+        }
+    }
+
+    @Deprecated("Using Android activity result callback")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode != REQUEST_SCREEN_CAPTURE) return
+
+        if (resultCode == RESULT_OK && data != null) {
+
+            val serviceIntent = Intent(
+                this,
+                ScreenCaptureService::class.java
+            ).apply {
+                putExtra("resultCode", resultCode)
+                putExtra("projectionData", data)
+            }
+
+            try {
+                startForegroundService(serviceIntent)
+                status.text = "NOVA is scanning your screen..."
+            } catch (e: Exception) {
+                status.text = "Unable to start scanner: ${e.message}"
+            }
+
+        } else {
+            status.text = "Screen capture permission cancelled."
+        }
     }
 }
