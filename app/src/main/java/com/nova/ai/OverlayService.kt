@@ -18,6 +18,7 @@ import android.os.Build
 class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
+    private lateinit var robotView: View
     private var robot: RobotView? = null
     private var animator: ValueAnimator? = null
 
