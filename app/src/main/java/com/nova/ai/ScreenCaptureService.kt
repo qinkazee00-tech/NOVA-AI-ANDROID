@@ -15,12 +15,20 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.WindowManager
-import android.util.DisplayMetrics
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 class ScreenCaptureService : Service() {
+
+    companion object {
+        const val ACTION_CAPTURE = "com.nova.ai.CAPTURE_FRAME"
+        const val ACTION_STOP = "com.nova.ai.STOP_CAPTURE"
+
+        @Volatile
+        var isSessionActive = false
+            private set
+    }
 
     private var projection: MediaProjection? = null
     private var reader: ImageReader? = null
@@ -30,12 +38,26 @@ class ScreenCaptureService : Service() {
 
     private var scanning = false
     private var attempts = 0
+    private var cleanedUp = false
 
     override fun onStartCommand(
         intent: Intent?,
         flags: Int,
         startId: Int
     ): Int {
+
+        when (intent?.action) {
+
+            ACTION_CAPTURE -> {
+                requestScan()
+                return START_NOT_STICKY
+            }
+
+            ACTION_STOP -> {
+                stopSession()
+                return START_NOT_STICKY
+            }
+        }
 
         val resultCode = intent?.getIntExtra(
             "resultCode",
@@ -59,6 +81,7 @@ class ScreenCaptureService : Service() {
         }
 
         startCapture(resultCode, data)
+
         return START_NOT_STICKY
     }
 
@@ -93,7 +116,7 @@ class ScreenCaptureService : Service() {
                 handler
             )
 
-            val metrics = DisplayMetrics()
+            val metrics = android.util.DisplayMetrics()
 
             @Suppress("DEPRECATION")
             (getSystemService(WINDOW_SERVICE) as WindowManager)
@@ -117,18 +140,36 @@ class ScreenCaptureService : Service() {
                 handler
             )
 
+            isSessionActive = true
+
             handler.postDelayed({
-                captureFrame()
+                requestScan()
             }, 1200)
 
         } catch (e: Exception) {
-            reportError("Gagal memulai pemindaian: ${e.message}")
-            stopSelf()
+            reportError(
+                "Gagal memulai pemindaian: ${e.message}"
+            )
+            stopSession()
         }
     }
 
+    private fun requestScan() {
+        if (!isSessionActive || scanning) return
+
+        scanning = true
+        attempts = 0
+
+        handler.postDelayed({
+            captureFrame()
+        }, 500)
+    }
+
     private fun captureFrame() {
-        if (scanning) return
+        if (!isSessionActive) {
+            scanning = false
+            return
+        }
 
         val image = reader?.acquireLatestImage()
 
@@ -140,16 +181,14 @@ class ScreenCaptureService : Service() {
                     captureFrame()
                 }, 350)
             } else {
+                scanning = false
                 reportError(
-                    "Tidak berhasil mengambil gambar layar."
+                    "Gambar layar belum tersedia. Tekan Next untuk mencoba lagi."
                 )
-                stopSelf()
             }
 
             return
         }
-
-        scanning = true
 
         var bitmap: Bitmap? = null
 
@@ -181,14 +220,17 @@ class ScreenCaptureService : Service() {
             paddedBitmap.recycle()
 
         } catch (e: Exception) {
-            reportError("Gagal memproses gambar: ${e.message}")
-            stopSelf()
+            reportError(
+                "Gagal memproses gambar: ${e.message}"
+            )
         } finally {
             image.close()
         }
 
-        bitmap?.let {
-            recognizeText(it)
+        if (bitmap != null) {
+            recognizeText(bitmap)
+        } else {
+            scanning = false
         }
     }
 
@@ -197,30 +239,38 @@ class ScreenCaptureService : Service() {
             TextRecognizerOptions.DEFAULT_OPTIONS
         )
 
-        val inputImage = InputImage.fromBitmap(bitmap, 0)
+        try {
+            val inputImage = InputImage.fromBitmap(bitmap, 0)
 
-        recognizer.process(inputImage)
-            .addOnSuccessListener { result ->
+            recognizer.process(inputImage)
+                .addOnSuccessListener { result ->
 
-                val text = result.text.trim()
+                    val text = result.text.trim()
 
-                if (text.isBlank()) {
-                    NovaScanBridge.deliver(
-                        "NOVA tidak menemukan teks soal pada layar. " +
-                        "Coba posisikan soal agar terlihat jelas."
-                    )
-                } else {
-                    sendQuestionToAI(text)
+                    if (text.isBlank()) {
+                        NovaScanBridge.deliver(
+                            "NOVA tidak menemukan teks soal pada layar. " +
+                            "Pastikan soal terlihat jelas, lalu tekan Next."
+                        )
+                    } else {
+                        sendQuestionToAI(text)
+                    }
                 }
-            }
-            .addOnFailureListener { error ->
-                reportError("OCR error: ${error.message}")
-            }
-            .addOnCompleteListener {
-                bitmap.recycle()
-                recognizer.close()
-                stopSelf()
-            }
+                .addOnFailureListener { error ->
+                    reportError("OCR error: ${error.message}")
+                }
+                .addOnCompleteListener {
+                    bitmap.recycle()
+                    recognizer.close()
+                    scanning = false
+                }
+
+        } catch (e: Exception) {
+            bitmap.recycle()
+            recognizer.close()
+            scanning = false
+            reportError("Gagal membaca teks: ${e.message}")
+        }
     }
 
     private fun sendQuestionToAI(ocrText: String) {
@@ -228,22 +278,21 @@ class ScreenCaptureService : Service() {
         val prompt = """
 Kamu adalah NOVA AI, asisten belajar.
 
-Tugasmu adalah membaca teks hasil pemindaian layar berikut.
-Identifikasi pertanyaan, instruksi, dan pilihan jawaban jika ada.
+Baca teks hasil pemindaian layar berikut.
+Identifikasi pertanyaan, instruksi, dan pilihan jawaban jika tersedia.
 
-Berikan hasil dengan format:
+Gunakan format:
 
-📘 SOAL
+SOAL
 Tuliskan inti pertanyaan yang terdeteksi.
 
-✅ JAWABAN
-Berikan jawaban yang paling tepat berdasarkan informasi soal.
+JAWABAN
+Berikan jawaban yang paling tepat.
 
-🧠 PENJELASAN
+PENJELASAN
 Jelaskan alasan dan langkah penyelesaiannya secara sederhana.
 
-Jika ada pilihan A, B, C, D, atau lainnya:
-- Periksa setiap pilihan.
+Jika ada pilihan jawaban:
 - Sebutkan huruf dan isi pilihan yang benar.
 - Jelaskan alasan pilihan tersebut.
 
@@ -251,7 +300,10 @@ Jika teks tidak lengkap atau tidak terbaca:
 - Jangan mengarang soal atau jawaban.
 - Sebutkan bagian yang perlu dipindai ulang.
 
-Berikut hasil pemindaian layar:
+Bantu pengguna memahami materi dan berlatih.
+Jangan mengasumsikan soal yang dipindai berasal dari ujian aktif.
+
+HASIL PEMINDAIAN:
 
 $ocrText
         """.trimIndent()
@@ -277,8 +329,10 @@ $ocrText
             this,
             channelId
         )
-            .setContentTitle("NOVA is scanning")
-            .setContentText("Recognizing visible screen questions.")
+            .setContentTitle("NOVA screen sharing is active")
+            .setContentText(
+                "NOVA can scan the visible screen when requested."
+            )
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
@@ -298,7 +352,28 @@ $ocrText
         NovaScanBridge.deliver("NOVA: $message")
     }
 
+    private fun stopSession() {
+        if (cleanedUp) {
+            stopSelf()
+            return
+        }
+
+        try {
+            projection?.stop()
+        } catch (_: Exception) {
+        }
+
+        cleanup()
+        stopSelf()
+    }
+
     private fun cleanup() {
+        if (cleanedUp) return
+        cleanedUp = true
+
+        isSessionActive = false
+        scanning = false
+
         handler.removeCallbacksAndMessages(null)
 
         display?.release()
