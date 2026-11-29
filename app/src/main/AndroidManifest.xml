@@ -28,9 +28,18 @@
             </intent-filter>
 
         </activity>
+
 <service
     android:name=".OverlayService"
-    android:exported="false" />
+    android:exported="false"
+    android:foregroundServiceType="specialUse">
+
+    <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="User-visible floating NOVA AI assistant overlay" />
+
+</service>
+        
     </application>
 
 </manifest>
