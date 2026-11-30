@@ -802,67 +802,6 @@ $text
         }
     }
     
-    // SCAN HISTORY DIALOG
-    private fun showScanHistory() {
-        try {
-            val array = JSONArray(
-                scanPrefs.getString("scans", "[]")
-            )
-
-            if (array.length() == 0) {
-                addMessage(
-                    "NOVA",
-                    "Belum ada riwayat scan.",
-                    false
-                )
-                return
-            }
-
-            val items = ArrayList<String>()
-
-            for (i in array.length() - 1 downTo 0) {
-                val item = array.getJSONObject(i)
-
-                items.add(
-                    item.optString("text")
-                        .replace("\n", " ")
-                        .take(75)
-                )
-            }
-
-            AlertDialog.Builder(context)
-                .setTitle("Scan History")
-                .setItems(items.toTypedArray()) { _, which ->
-
-                    val index = array.length() - 1 - which
-
-                    val text = array.getJSONObject(index)
-                        .optString("text")
-
-                    lastScannedText = text
-                    processScannedText(text)
-                }
-                .setNegativeButton("Close", null)
-                .setNeutralButton("Clear") { _, _ ->
-                    scanPrefs.edit().remove("scans").apply()
-
-                    addMessage(
-                        "NOVA",
-                        "Scan History dihapus.",
-                        false
-                    )
-                }
-                .show()
-
-        } catch (_: Exception) {
-            addMessage(
-                "NOVA",
-                "Scan History tidak dapat dibuka.",
-                false
-            )
-        }
-    }
-
     // NEW CHAT
     private fun newChat() {
         AlertDialog.Builder(context)
