@@ -340,7 +340,7 @@ addFeature(
             LayoutParams.WRAP_CONTENT
         )
         p.bottomMargin = dp(9)
-        addView(item, p)
+        content.addView(item, p)
     }
 
     private fun createFooter() {
