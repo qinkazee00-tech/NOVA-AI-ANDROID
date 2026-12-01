@@ -178,11 +178,13 @@ class NovaChatPanel(
             setPadding(0, dp(12), 0, dp(12))
         }
 
-        scrollView.addView(
-            messages,
-            ScrollView.LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
+scrollView.addView(
+    messages,
+    ScrollView.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+)
             )
         )
 
