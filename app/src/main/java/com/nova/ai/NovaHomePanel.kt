@@ -344,7 +344,7 @@ addFeature(
     }
 
     private fun createFooter() {
-        addView(
+        content.addView(
             label(
                 "NOVA AI  •  YOUR PERSONAL ASSISTANT",
                 9f,
