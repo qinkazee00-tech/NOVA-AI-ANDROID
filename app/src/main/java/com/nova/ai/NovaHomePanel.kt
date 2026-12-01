@@ -148,7 +148,7 @@ private lateinit var content: LinearLayout
             LayoutParams.WRAP_CONTENT
         )
         p.topMargin = dp(20)
-        addView(card, p)
+        content.addView(card, p)
     }
 
     private fun createAutoMode() {
