@@ -16,7 +16,7 @@ class NovaHomePanel(
     private val onSettings: () -> Unit,
     private val onAutoAnswer: () -> Unit = onScan,
     private val onFillAnswer: () -> Unit = onScan,
-    private val onKkm: () -> Unit = onSettings,
+    private val onKkm: () -> Unit = {},
     private val onPrivacy: () -> Unit = onSettings
 ) : LinearLayout(context) {
 private lateinit var content: LinearLayout
