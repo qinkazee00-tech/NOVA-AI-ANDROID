@@ -167,36 +167,35 @@ class NovaChatPanel(
 
     // CHAT AREA
 
-    private fun createChatArea() {
-        scrollView = ScrollView(context).apply {
-            isFillViewport = true
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-        }
-
-        messages = LinearLayout(context).apply {
-            orientation = VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-        }
-
-scrollView.addView(
-    messages,
-    ScrollView.LayoutParams(
-        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-    )
-)
-            )
-        )
-
-        addView(
-            scrollView,
-            LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
+    
+private fun createChatArea() {
+    scrollView = ScrollView(context).apply {
+        isFillViewport = true
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
     }
+
+    messages = LinearLayout(context).apply {
+        orientation = VERTICAL
+        setPadding(0, dp(12), 0, dp(12))
+    }
+
+    scrollView.addView(
+        messages,
+        android.view.ViewGroup.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+    )
+
+    addView(
+        scrollView,
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        )
+    )
+}
 
     // INPUT AREA
 
