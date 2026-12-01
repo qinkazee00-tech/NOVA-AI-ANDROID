@@ -18,7 +18,7 @@ class NovaHomePanel(
     private val onKkm: () -> Unit = onSettings,
     private val onPrivacy: () -> Unit = onSettings
 ) : LinearLayout(context) {
-
+private lateinit var content: LinearLayout
     private val pink = Color.rgb(238, 65, 105)
     private val dark = Color.rgb(35, 29, 42)
     private val muted = Color.rgb(125, 117, 130)
@@ -113,7 +113,7 @@ class NovaHomePanel(
 
         header.addView(brand)
         header.addView(close)
-        addView(header)
+        content.addView(header)
     }
 
     private fun createWelcome() {
