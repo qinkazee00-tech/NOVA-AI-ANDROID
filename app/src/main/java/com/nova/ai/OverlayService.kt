@@ -20,7 +20,6 @@ class OverlayService : Service() {
 
     private var robot: RobotView? = null
     private var homePanel: NovaHomePanel? = null
-private var chatPanel: NovaChatPanel? = null
     private var animator: ValueAnimator? = null
     private var robotParams: WindowManager.LayoutParams? = null
 
@@ -387,18 +386,6 @@ private fun showHomePanel() {
             Toast.LENGTH_SHORT
         ).show()
     }
-}
-
-
-private fun closeChatPanel() {
-    chatPanel?.let {
-        if (it.isAttachedToWindow) {
-            windowManager.removeView(it)
-        }
-    }
-
-    chatPanel = null
-    robot?.showNormal()
 }
 
     override fun onDestroy() {
