@@ -273,84 +273,53 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun sendQuestionToAI(ocrText: String) {
+    
+private fun sendQuestionToAI(ocrText: String) {
 
-        val prompt = """
-Kamu adalah NOVA AI, asisten belajar.
+    val prompt = """
+Kamu adalah NOVA AI, asisten cerdas yang membantu
+pengguna memahami soal dan materi.
 
-Baca teks hasil pemindaian layar berikut.
-Identifikasi pertanyaan, instruksi, dan pilihan jawaban jika tersedia.
+Analisis hasil pemindaian layar berikut.
 
-Gunakan format:
+TUGAS:
+1. Identifikasi pertanyaan yang terlihat.
+2. Berikan jawaban yang paling tepat.
+3. Jelaskan alasan dan proses penyelesaiannya.
+4. Jika terdapat pilihan jawaban, identifikasi pilihan
+   yang sesuai beserta isinya.
+5. Jika teks tidak lengkap, jelaskan bagian yang kurang.
+6. Jangan mengarang informasi yang tidak terlihat.
+
+FORMAT JAWABAN:
 
 SOAL
-Tuliskan inti pertanyaan yang terdeteksi.
+Ringkasan pertanyaan yang terdeteksi.
 
 JAWABAN
-Berikan jawaban yang paling tepat.
+Jawaban yang tepat.
 
 PENJELASAN
-Jelaskan alasan dan langkah penyelesaiannya secara sederhana.
-
-Jika ada pilihan jawaban:
-- Sebutkan huruf dan isi pilihan yang benar.
-- Jelaskan alasan pilihan tersebut.
-
-Jika teks tidak lengkap atau tidak terbaca:
-- Jangan mengarang soal atau jawaban.
-- Sebutkan bagian yang perlu dipindai ulang.
-
-Bantu pengguna memahami materi dan berlatih.
-Jangan mengasumsikan soal yang dipindai berasal dari ujian aktif.
+Penjelasan langkah demi langkah.
 
 HASIL PEMINDAIAN:
-
 $ocrText
-        """.trimIndent()
+    """.trimIndent()
 
-        NovaScanBridge.deliver(prompt)
-    }
+    NovaScanBridge.deliver("NOVA sedang menganalisis layar...")
 
-    private fun createNotification() {
-        val channelId = "nova_scan_channel"
+    NovaApi.sendMessage(prompt) { success, response ->
 
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(
-                channelId,
-                "NOVA Screen Scanner",
-                NotificationManager.IMPORTANCE_LOW
-            )
-
-            getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(channel)
-        }
-
-        val notification = Notification.Builder(
-            this,
-            channelId
-        )
-            .setContentTitle("NOVA screen sharing is active")
-            .setContentText(
-                "NOVA can scan the visible screen when requested."
-            )
-            .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setOngoing(true)
-            .build()
-
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(
-                2001,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
+        if (success) {
+            NovaScanBridge.deliver(response)
         } else {
-            startForeground(2001, notification)
+            NovaScanBridge.deliver(
+                "NOVA gagal mendapatkan jawaban AI:\n$response"
+            )
         }
     }
+}
 
-    private fun reportError(message: String) {
-        NovaScanBridge.deliver("NOVA: $message")
-    }
 
     private fun stopSession() {
         if (cleanedUp) {
