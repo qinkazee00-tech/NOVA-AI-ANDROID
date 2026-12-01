@@ -393,7 +393,6 @@ private fun showHomePanel() {
         animator = null
 
         closeHomePanel()
-        closeChatPanel()
         robot?.dispose()
 
         robot?.let {
