@@ -320,6 +320,48 @@ $ocrText
     }
 }
 
+private fun reportError(message: String) {
+    NovaScanBridge.deliver(message)
+    scanning = false
+}
+
+private fun createNotification() {
+    val channelId = "nova_screen_capture"
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+            channelId,
+            "NOVA Screen Capture",
+            NotificationManager.IMPORTANCE_LOW
+        )
+
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(channel)
+    }
+
+    val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Notification.Builder(this, channelId)
+    } else {
+        @Suppress("DEPRECATION")
+        Notification.Builder(this)
+    }
+        .setContentTitle("NOVA AI")
+        .setContentText("Screen capture sedang aktif")
+        .setSmallIcon(android.R.drawable.ic_menu_camera)
+        .setOngoing(true)
+        .build()
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        startForeground(
+            1001,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        )
+    } else {
+        startForeground(1001, notification)
+    }
+}
+
 
     private fun stopSession() {
         if (cleanedUp) {
