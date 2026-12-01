@@ -210,7 +210,7 @@ private lateinit var content: LinearLayout
             LayoutParams.WRAP_CONTENT
         )
         outer.topMargin = dp(14)
-        addView(card, outer)
+        content.addView(card, outer)
     }
 
     private fun createFeatureSection() {
