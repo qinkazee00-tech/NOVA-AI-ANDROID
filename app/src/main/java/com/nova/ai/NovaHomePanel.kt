@@ -237,7 +237,13 @@ class NovaHomePanel(
             "04",
             onExplanation
         )
-
+addFeature(
+    "☰",
+    "Penjelasan lengkap",
+    "Pembahasan dan langkah penyelesaian",
+    "05",
+    onScan
+)
         addFeature(
             "◉",
             "Mode privasi",
