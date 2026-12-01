@@ -52,15 +52,35 @@ class NovaHomePanel(
     }
 
     init {
-        orientation = VERTICAL
-        setPadding(dp(18), dp(16), dp(18), dp(16))
-        background = rounded(Color.WHITE, 26)
+    orientation = VERTICAL
+    setPadding(dp(12), dp(10), dp(12), dp(10))
+    background = rounded(Color.WHITE, 22)
 
-        createHeader()
-        createWelcome()
-        createAutoMode()
-        createFeatureSection()
-        createFooter()
+    val scrollView = ScrollView(context).apply {
+        isFillViewport = true
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+    }
+
+    val content = LinearLayout(context).apply {
+        orientation = VERTICAL
+    }
+
+    scrollView.addView(content)
+
+    addView(
+        scrollView,
+        LayoutParams(
+            LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        )
+    )
+
+    createHeader()
+    createWelcome()
+    createAutoMode()
+    createFeatureSection()
+    createFooter()
     }
 
     private fun createHeader() {
