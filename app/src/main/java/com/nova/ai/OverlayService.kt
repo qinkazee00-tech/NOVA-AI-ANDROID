@@ -19,7 +19,8 @@ class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
 
     private var robot: RobotView? = null
-    private var chatPanel: NovaChatPanel? = null
+    private var homePanel: NovaHomePanel? = null
+private var chatPanel: NovaChatPanel? = null
     private var animator: ValueAnimator? = null
     private var robotParams: WindowManager.LayoutParams? = null
 
@@ -121,7 +122,7 @@ class OverlayService : Service() {
 
                     if (!moved) {
                         robot?.showHappy()
-                        showChatPanel()
+                        showHomePanel()
                     }
                     true
                 }
@@ -271,61 +272,134 @@ class OverlayService : Service() {
             .show()
     }
 
-    private fun showChatPanel() {
-        if (chatPanel != null) return
+    
+private fun showHomePanel() {
+    if (homePanel != null) return
 
-        val metrics = resources.displayMetrics
+    val metrics = resources.displayMetrics
 
-        val panelWidth = minOf(
-            dp(360),
-            metrics.widthPixels - dp(24)
-        )
+    val panelWidth = minOf(
+        dp(380),
+        metrics.widthPixels - dp(24)
+    )
 
-        val panelHeight = minOf(
-            dp(520),
-            metrics.heightPixels - dp(100)
-        )
+    val panelHeight = minOf(
+        dp(620),
+        metrics.heightPixels - dp(70)
+    )
 
-        val panel = NovaChatPanel(this) {
-            closeChatPanel()
-        }
-
-        val params = WindowManager.LayoutParams(
-            panelWidth,
-            panelHeight,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.CENTER
-            softInputMode =
-                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        }
-
-        try {
-            windowManager.addView(panel, params)
-            chatPanel = panel
-            robot?.showThinking()
-
-            panel.setOnLongClickListener {
-                showRobotSettings()
-                true
-            }
-        } catch (e: Exception) {
-            Toast.makeText(
+    val panel = NovaHomePanel(
+        context = this,
+        onClose = { closeHomePanel() },
+        onOpenChat = {
+            closeHomePanel()
+            showChatPanelForFeature()
+        },
+        onScan = {
+            closeHomePanel()
+            val intent = Intent(
                 this,
-                "Cannot open NOVA chat: ${e.message}",
-                Toast.LENGTH_SHORT
-            ).show()
+                MainActivity::class.java
+            ).apply {
+                action = MainActivity.ACTION_SCAN
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        },
+        onSettings = {
+            showRobotSettings()
+        }
+    )
+
+    val params = WindowManager.LayoutParams(
+        panelWidth,
+        panelHeight,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.CENTER
+        softInputMode =
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+    }
+
+    try {
+        windowManager.addView(panel, params)
+        homePanel = panel
+        robot?.showHappy()
+    } catch (e: Exception) {
+        Toast.makeText(
+            this,
+            "Cannot open NOVA menu: ${e.message}",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+
+private fun closeHomePanel() {
+    homePanel?.let {
+        if (it.isAttachedToWindow) {
+            windowManager.removeView(it)
         }
     }
 
-    private fun closeChatPanel() {
-        chatPanel?.let {
-            if (it.isAttachedToWindow) {
-                windowManager.removeView(it)
-            }
+    homePanel = null
+    robot?.showNormal()
+}
+
+private fun showChatPanelForFeature() {
+    if (chatPanel != null) return
+
+    val panelWidth = minOf(
+        dp(360),
+        resources.displayMetrics.widthPixels - dp(24)
+    )
+
+    val panelHeight = minOf(
+        dp(520),
+        resources.displayMetrics.heightPixels - dp(100)
+    )
+
+    val panel = NovaChatPanel(this) {
+        closeChatPanel()
+    }
+
+    val params = WindowManager.LayoutParams(
+        panelWidth,
+        panelHeight,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.CENTER
+        softInputMode =
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+    }
+
+    try {
+        windowManager.addView(panel, params)
+        chatPanel = panel
+        robot?.showThinking()
+    } catch (e: Exception) {
+        Toast.makeText(
+            this,
+            "Cannot open NOVA chat: ${e.message}",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+
+private fun closeChatPanel() {
+    chatPanel?.let {
+        if (it.isAttachedToWindow) {
+            windowManager.removeView(it)
         }
+    }
+
+    chatPanel = null
+    robot?.showNormal()
+}
+
 
         chatPanel = null
         robot?.showNormal()
@@ -335,7 +409,9 @@ class OverlayService : Service() {
         animator?.cancel()
         animator = null
 
+        closeHomePanel()
         closeChatPanel()
+        
         robot?.dispose()
 
         robot?.let {
