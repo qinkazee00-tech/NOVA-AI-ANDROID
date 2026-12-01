@@ -400,18 +400,12 @@ private fun closeChatPanel() {
     robot?.showNormal()
 }
 
-
-        chatPanel = null
-        robot?.showNormal()
-    }
-
     override fun onDestroy() {
         animator?.cancel()
         animator = null
 
         closeHomePanel()
         closeChatPanel()
-        
         robot?.dispose()
 
         robot?.let {
