@@ -238,8 +238,6 @@ class NovaHomePanel(
             onExplanation
         )
 
-        )
-
         addFeature(
             "◉",
             "Mode privasi",
