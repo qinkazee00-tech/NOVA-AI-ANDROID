@@ -378,6 +378,20 @@ private fun showHomePanel() {
     }
 }
 
+private fun closeHomePanel() {
+    val panel = homePanel ?: return
+
+    try {
+        if (panel.isAttachedToWindow) {
+            windowManager.removeView(panel)
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+
+    homePanel = null
+}
+
 
     override fun onDestroy() {
         animator?.cancel()
