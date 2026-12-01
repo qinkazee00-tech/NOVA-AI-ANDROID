@@ -214,7 +214,7 @@ private lateinit var content: LinearLayout
     }
 
     private fun createFeatureSection() {
-        addView(
+        content.addView(
             label("FITUR UTAMA", 16f, dark, true).apply {
                 setPadding(0, dp(21), 0, dp(10))
             }
@@ -244,7 +244,7 @@ private lateinit var content: LinearLayout
             onKkm
         )
 
-        addView(
+        content.addView(
             label("FITUR LAINNYA", 14f, dark, true).apply {
                 setPadding(0, dp(14), 0, dp(10))
             }
