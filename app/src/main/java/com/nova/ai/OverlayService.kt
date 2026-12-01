@@ -333,16 +333,16 @@ private fun showHomePanel() {
         },
 
         onKkm = {
-            AlertDialog.Builder(this)
-                .setTitle("Target KKM")
-                .setMessage(
-                    "NOVA dapat membantu mengevaluasi hasil latihan " +
-                    "dan memberikan rekomendasi belajar untuk mencapai " +
-                    "target KKM."
-                )
-                .setPositiveButton("Mengerti", null)
-                .show()
-        },
+    NovaApi.sendMessage(
+        "Bantu selesaikan soal berikut dan berikan jawaban akhir."
+    ) { success, result ->
+        Toast.makeText(
+            this,
+            result,
+            Toast.LENGTH_LONG
+        ).show()
+    }
+},
 
         onPrivacy = {
             AlertDialog.Builder(this)
