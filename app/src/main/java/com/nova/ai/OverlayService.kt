@@ -273,6 +273,7 @@ private var chatPanel: NovaChatPanel? = null
     }
 
     
+
 private fun showHomePanel() {
     if (homePanel != null) return
 
@@ -288,26 +289,78 @@ private fun showHomePanel() {
         metrics.heightPixels - dp(70)
     )
 
+    val openScan = {
+        closeHomePanel()
+
+        val intent = Intent(
+            this,
+            MainActivity::class.java
+        ).apply {
+            action = MainActivity.ACTION_SCAN
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+        startActivity(intent)
+    }
+
     val panel = NovaHomePanel(
         context = this,
-        onClose = { closeHomePanel() },
+
+        onClose = {
+            closeHomePanel()
+        },
+
         onOpenChat = {
             closeHomePanel()
             showChatPanelForFeature()
         },
+
         onScan = {
-            closeHomePanel()
-            val intent = Intent(
-                this,
-                MainActivity::class.java
-            ).apply {
-                action = MainActivity.ACTION_SCAN
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
+            openScan()
         },
+
         onSettings = {
             showRobotSettings()
+        },
+
+        onAutoAnswer = {
+            openScan()
+        },
+
+        onFillAnswer = {
+            Toast.makeText(
+                this,
+                "Fitur pengisian jawaban otomatis belum diintegrasikan.",
+                Toast.LENGTH_LONG
+            ).show()
+        },
+
+        onKkm = {
+            AlertDialog.Builder(this)
+                .setTitle("Target KKM")
+                .setMessage(
+                    "NOVA dapat membantu mengevaluasi hasil latihan " +
+                    "dan memberikan rekomendasi belajar untuk mencapai " +
+                    "target KKM."
+                )
+                .setPositiveButton("Mengerti", null)
+                .show()
+        },
+
+        onExplanation = {
+            closeHomePanel()
+            showChatPanelForFeature()
+        },
+
+        onPrivacy = {
+            AlertDialog.Builder(this)
+                .setTitle("Mode Privasi")
+                .setMessage(
+                    "Mode privasi belum memiliki kontrol otomatis. " +
+                    "NOVA tidak akan mengaktifkan penyembunyian aktivitas."
+                )
+                .setPositiveButton("OK", null)
+                .show()
         }
     )
 
@@ -336,58 +389,6 @@ private fun showHomePanel() {
     }
 }
 
-private fun closeHomePanel() {
-    homePanel?.let {
-        if (it.isAttachedToWindow) {
-            windowManager.removeView(it)
-        }
-    }
-
-    homePanel = null
-    robot?.showNormal()
-}
-
-private fun showChatPanelForFeature() {
-    if (chatPanel != null) return
-
-    val panelWidth = minOf(
-        dp(360),
-        resources.displayMetrics.widthPixels - dp(24)
-    )
-
-    val panelHeight = minOf(
-        dp(520),
-        resources.displayMetrics.heightPixels - dp(100)
-    )
-
-    val panel = NovaChatPanel(this) {
-        closeChatPanel()
-    }
-
-    val params = WindowManager.LayoutParams(
-        panelWidth,
-        panelHeight,
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-        PixelFormat.TRANSLUCENT
-    ).apply {
-        gravity = Gravity.CENTER
-        softInputMode =
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-    }
-
-    try {
-        windowManager.addView(panel, params)
-        chatPanel = panel
-        robot?.showThinking()
-    } catch (e: Exception) {
-        Toast.makeText(
-            this,
-            "Cannot open NOVA chat: ${e.message}",
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-}
 
 private fun closeChatPanel() {
     chatPanel?.let {
