@@ -11,13 +11,11 @@ import android.widget.*
 class NovaHomePanel(
     context: Context,
     private val onClose: () -> Unit,
-    private val onOpenChat: () -> Unit,
     private val onScan: () -> Unit,
     private val onSettings: () -> Unit,
     private val onAutoAnswer: () -> Unit = onScan,
     private val onFillAnswer: () -> Unit = onScan,
     private val onKkm: () -> Unit = onSettings,
-    private val onExplanation: () -> Unit = onOpenChat,
     private val onPrivacy: () -> Unit = onSettings
 ) : LinearLayout(context) {
 
@@ -240,12 +238,6 @@ class NovaHomePanel(
             onExplanation
         )
 
-        addFeature(
-            "✧",
-            "Chat dengan NOVA",
-            "Tanyakan apa saja kepada AI",
-            "05",
-            onOpenChat
         )
 
         addFeature(
