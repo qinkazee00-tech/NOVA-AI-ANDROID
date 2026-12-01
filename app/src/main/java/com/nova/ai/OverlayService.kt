@@ -273,6 +273,7 @@ class OverlayService : Service() {
 
     
 
+
 private fun showHomePanel() {
     if (homePanel != null) return
 
@@ -309,11 +310,6 @@ private fun showHomePanel() {
             closeHomePanel()
         },
 
-        onOpenChat = {
-            closeHomePanel()
-            showChatPanelForFeature()
-        },
-
         onScan = {
             openScan()
         },
@@ -329,7 +325,7 @@ private fun showHomePanel() {
         onFillAnswer = {
             Toast.makeText(
                 this,
-                "Fitur pengisian jawaban otomatis belum diintegrasikan.",
+                "Fitur ini belum diintegrasikan.",
                 Toast.LENGTH_LONG
             ).show()
         },
@@ -346,17 +342,11 @@ private fun showHomePanel() {
                 .show()
         },
 
-        onExplanation = {
-            closeHomePanel()
-            showChatPanelForFeature()
-        },
-
         onPrivacy = {
             AlertDialog.Builder(this)
                 .setTitle("Mode Privasi")
                 .setMessage(
-                    "Mode privasi belum memiliki kontrol otomatis. " +
-                    "NOVA tidak akan mengaktifkan penyembunyian aktivitas."
+                    "Pengaturan privasi belum tersedia."
                 )
                 .setPositiveButton("OK", null)
                 .show()
@@ -387,6 +377,7 @@ private fun showHomePanel() {
         ).show()
     }
 }
+
 
     override fun onDestroy() {
         animator?.cancel()
