@@ -61,7 +61,7 @@ private lateinit var content: LinearLayout
         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
     }
 
-    val content = LinearLayout(context).apply {
+     content = LinearLayout(context).apply {
         orientation = VERTICAL
     }
 
