@@ -235,7 +235,7 @@ class NovaHomePanel(
             "Penjelasan lengkap",
             "Pembahasan dan langkah penyelesaian",
             "04",
-            onExplanation
+            onScan
         )
 addFeature(
     "☰",
