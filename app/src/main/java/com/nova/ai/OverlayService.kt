@@ -328,6 +328,8 @@ private fun showHomePanel() {
                 "Fitur ini belum diintegrasikan.",
                 Toast.LENGTH_LONG
             ).show()
+            onKkm = {
+    // Integrasi AUTO KKM
         },
 
         onKkm = {
